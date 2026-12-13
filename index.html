@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard IMDb — Filmes Assistidos</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <style>
+    :root {
+      --bg: #f3f6fa;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #0b4a8b;
+      --primary-light: #1e88e5;
+      --accent: #0ea5e9;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --radius: 12px;
+    }
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #0f172a;
+      --border: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-light: #60a5fa;
+      --accent: #0284c7;
+      --shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-badge {
+      background: #f5c518;
+      color: #000;
+      font-weight: 900;
+      font-size: 0.9rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+      letter-spacing: -0.5px;
+    }
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .file-info {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    [data-theme="dark"] .btn-primary { color: #0f172a; }
+    .btn-primary:hover { opacity: 0.9; color: #fff; }
+    [data-theme="dark"] .btn-primary:hover { color: #0f172a; }
+
+    /* Dropzone */
+    #drop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 74, 139, 0.85);
+      color: #fff;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      font-size: 1.5rem;
+      font-weight: 700;
+      border: 4px dashed #fff;
+      pointer-events: none;
+    }
+    #empty-state {
+      max-width: 560px;
+      margin: 80px auto;
+      background: var(--surface);
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      padding: 48px 32px;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+    #empty-state h2 { margin-bottom: 10px; font-size: 1.35rem; }
+    #empty-state p { color: var(--text-muted); margin-bottom: 24px; line-height: 1.5; font-size: 0.95rem; }
+
+    /* Main container */
+    main {
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+      flex: 1;
+      display: none;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 20px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Filters bar */
+    .filters-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 18px;
+      background: var(--surface);
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .filter-group label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    select, input[type="text"] {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus { border-color: var(--primary); }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+    .kpi-value {
+      font-size: 2.1rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.15;
+    }
+    .kpi-label {
+      margin-top: 6px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    /* Card / Chart containers */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 580px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-alt);
+      border-bottom: 2px solid var(--border);
+      padding: 10px 12px;
+      text-align: left;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      z-index: 2;
+    }
+    thead th:hover { color: var(--primary); }
+    thead th.num, tbody td.num, tfoot td.num { text-align: right; }
+    tbody td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody tr:hover { background: var(--surface-alt); }
+    tbody td a {
+      color: var(--primary-light);
+      text-decoration: none;
+      font-family: monospace;
+    }
+    tbody td a:hover { text-decoration: underline; }
+    tfoot td {
+      position: sticky;
+      bottom: 0;
+      background: var(--surface-alt);
+      border-top: 2px solid var(--border);
+      padding: 10px 12px;
+      font-weight: 700;
+      z-index: 2;
+    }
+
+    /* Genres Grid Layout */
+    .genres-layout {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .genres-layout { grid-template-columns: 1fr; }
+    }
+    .genres-right {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .kpi-stack {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .kpi-stack { grid-template-columns: 1fr; }
+    }
+    .chart-box-tall { position: relative; height: 680px; width: 100%; }
+    .chart-box-pie { position: relative; height: 420px; width: 100%; }
+    .chart-box-wide { position: relative; height: 500px; width: 100%; }
+
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 6px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .segmented button.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    [data-theme="dark"] .segmented button.active { color: #0f172a; }
+
+    .sort-indicator { margin-left: 4px; font-size: 0.75rem; opacity: 0.7; }
+    .genre-pill {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      margin-right: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="drop-overlay">Solte o arquivo CSV do IMDb aqui</div>
+
+  <header>
+    <div class="brand">
+      <span class="brand-badge">IMDb</span>
+      <h1>Estatísticas de Filmes Assistidos</h1>
+    </div>
+    <div class="header-actions">
+      <span id="file-info" class="file-info">Nenhum CSV carregado</span>
+      <input type="file" id="csv-input" accept=".csv,text/csv" style="display:none" />
+      <button class="btn btn-primary" onclick="document.getElementById('csv-input').click()">Carregar CSV</button>
+      <button class="btn" id="theme-toggle" title="Alternar tema">Tema escuro</button>
+    </div>
+  </header>
+
+  <section id="empty-state">
+    <h2>Carregue sua lista exportada do IMDb</h2>
+    <p>
+      Arraste e solte o arquivo <strong>.csv</strong> do IMDb em qualquer lugar desta janela ou clique no botão abaixo.<br>
+      Os gêneros são separados automaticamente em memória (sem precisar de Python ou Google Sheets) e o último arquivo fica salvo no navegador.
+    </p>
+    <button class="btn btn-primary" onclick="document.getElementById('csv-input').click()">Selecionar arquivo CSV</button>
+  </section>
+
+  <main id="dashboard">
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="tab-filmes">Filmes</button>
+      <button class="tab-btn" data-tab="tab-generos">Gêneros</button>
+      <button class="tab-btn" data-tab="tab-ano">Ano de lançamento</button>
+      <button class="tab-btn" data-tab="tab-insercao">Inserção na lista</button>
+    </nav>
+
+    <!-- ABA 1: FILMES -->
+    <section id="tab-filmes" class="tab-panel active">
+      <div class="filters-bar">
+        <div class="filter-group">
+          <label for="genre-filter">Gênero:</label>
+          <select id="genre-filter">
+            <option value="__ALL__">Todos</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="year-filter">Ano:</label>
+          <select id="year-filter">
+            <option value="__ALL__">Todos</option>
+          </select>
+        </div>
+        <div class="filter-group" style="flex:1; min-width: 200px;">
+          <label for="search-input">Buscar:</label>
+          <input type="text" id="search-input" placeholder="Título, título original, diretor ou tt..." style="width:100%;" />
+        </div>
+        <button class="btn" id="clear-filters">Limpar filtros</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-count">0</div>
+          <div class="kpi-label">Quantidade de Filmes</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-hours">0,00</div>
+          <div class="kpi-label">Quantidade de horas</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-avg">0,00</div>
+          <div class="kpi-label">Média Simples de IMDb Rating</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-wavg">0,00</div>
+          <div class="kpi-label">Média IMDb Ponderada (por duração)</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Filmes assistidos</div>
+          <div class="file-info" id="table-count-label"></div>
+        </div>
+        <div class="table-wrap">
+          <table id="movies-table">
+            <thead>
+              <tr>
+                <th class="num" data-sort="position">Posição<span class="sort-indicator">▼</span></th>
+                <th data-sort="const">Identificação<span class="sort-indicator"></span></th>
+                <th data-sort="title">Título<span class="sort-indicator"></span></th>
+                <th data-sort="originalTitle">Título original<span class="sort-indicator"></span></th>
+                <th class="num" data-sort="year">Ano<span class="sort-indicator"></span></th>
+                <th data-sort="releaseDate">Data de lançamento<span class="sort-indicator"></span></th>
+                <th class="num" data-sort="runtimeHours">Runtime (hours)<span class="sort-indicator"></span></th>
+                <th class="num" data-sort="imdbRating">IMDb Rating<span class="sort-indicator"></span></th>
+                <th data-sort="directors">Diretores<span class="sort-indicator"></span></th>
+              </tr>
+            </thead>
+            <tbody id="movies-tbody"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="6">Total</td>
+                <td class="num" id="tfoot-hours">0,00</td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: GÊNEROS -->
+    <section id="tab-generos" class="tab-panel">
+      <div class="genres-layout">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Quantidade de Filmes e Tempo (horas) por Gênero</div>
+          </div>
+          <div class="chart-box-tall">
+            <canvas id="chart-genres-bar"></canvas>
+          </div>
+        </div>
+
+        <div class="genres-right">
+          <div class="kpi-stack">
+            <div class="kpi-card">
+              <div class="kpi-value" id="g-kpi-count">0</div>
+              <div class="kpi-label">Quantidade de Filmes</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value" id="g-kpi-hours">0,00</div>
+              <div class="kpi-label">Quantidade de Horas</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value" id="g-kpi-avg">0,00</div>
+              <div class="kpi-label">Média de IMDb Rating</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Horas totais por gênero</div>
+            </div>
+            <div class="chart-box-pie">
+              <canvas id="chart-genres-pie"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 3: ANO DE LANÇAMENTO -->
+    <section id="tab-ano" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Quantidade de filmes por ano de lançamento</div>
+        </div>
+        <div class="chart-box-wide">
+          <canvas id="chart-release-year"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: INSERÇÃO NA LISTA -->
+    <section id="tab-insercao" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title" id="insertion-title">Filmes inseridos na lista por ano</div>
+          <div class="segmented">
+            <button id="btn-ins-year" class="active">Por Ano</button>
+            <button id="btn-ins-month">Por Mês</button>
+          </div>
+        </div>
+        <div class="chart-box-wide">
+          <canvas id="chart-insertion"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    Chart.register(ChartDataLabels);
+
+    const STORAGE_KEY = 'imdb_dashboard_last_csv_v1';
+    const STORAGE_META_KEY = 'imdb_dashboard_last_meta_v1';
+
+    let allMovies = [];
+    let filteredMovies = [];
+    let sortState = { key: 'position', dir: 'desc' };
+    let insertionMode = 'year'; // 'year' | 'month'
+    const charts = {};
+
+    const nfInt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+    const nfDec2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const dfLong = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+    function formatDatePT(iso) {
+      if (!iso) return '—';
+      const parts = iso.split('-');
+      if (parts.length !== 3) return iso;
+      const d = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
+      return isNaN(d.getTime()) ? iso : dfLong.format(d);
+    }
+
+    function getThemeColors() {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      return {
+        text: dark ? '#e2e8f0' : '#0f172a',
+        muted: dark ? '#94a3b8' : '#64748b',
+        grid: dark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.08)',
+        barDark: dark ? '#38bdf8' : '#0b4a8b',
+        barLight: dark ? '#818cf8' : '#1e88e5',
+        areaFill: dark ? 'rgba(56,189,248,0.22)' : 'rgba(11,74,139,0.22)',
+      };
+    }
+
+    // Theme handling
+    const themeBtn = document.getElementById('theme-toggle');
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('imdb_dashboard_theme', theme);
+      themeBtn.textContent = theme === 'dark' ? 'Tema claro' : 'Tema escuro';
+      if (allMovies.length) renderAllCharts();
+    }
+    themeBtn.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
+    });
+    const savedTheme = localStorage.getItem('imdb_dashboard_theme');
+    if (savedTheme) applyTheme(savedTheme);
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+        Object.values(charts).forEach(c => c && c.resize());
+      });
+    });
+
+    // Insertion toggle
+    document.getElementById('btn-ins-year').addEventListener('click', () => {
+      insertionMode = 'year';
+      document.getElementById('btn-ins-year').classList.add('active');
+      document.getElementById('btn-ins-month').classList.remove('active');
+      renderInsertionChart();
+    });
+    document.getElementById('btn-ins-month').addEventListener('click', () => {
+      insertionMode = 'month';
+      document.getElementById('btn-ins-month').classList.add('active');
+      document.getElementById('btn-ins-year').classList.remove('active');
+      renderInsertionChart();
+    });
+
+    // CSV parsing
+    function parseCSVText(csvText, fileName) {
+      const res = Papa.parse(csvText, {
+        header: true,
+        skipEmptyLines: true,
+        dynamicTyping: false
+      });
+
+      const rows = res.data.filter(r => r['Const'] || r['Title']);
+      if (!rows.length) {
+        alert('Não foi possível encontrar filmes válidos neste CSV. Verifique se é uma exportação do IMDb.');
+        return;
+      }
+
+      allMovies = rows.map(r => {
+        const runtimeMins = parseFloat(String(r['Runtime (mins)'] || '0').replace(',', '.')) || 0;
+        const imdbRating = parseFloat(String(r['IMDb Rating'] || '').replace(',', '.'));
+        const year = parseInt(r['Year'], 10) || null;
+        const position = parseInt(r['Position'], 10) || 0;
+        const genres = String(r['Genres'] || '')
+          .split(',')
+          .map(g => g.trim())
+          .filter(Boolean);
+
+        return {
+          position,
+          const: (r['Const'] || '').trim(),
+          created: (r['Created'] || '').trim(),
+          title: (r['Title'] || '').trim(),
+          originalTitle: (r['Original Title'] || r['Title'] || '').trim(),
+          url: (r['URL'] || '').trim() || (r['Const'] ? `https://www.imdb.com/title/${r['Const'].trim()}/` : '#'),
+          imdbRating: isNaN(imdbRating) ? null : imdbRating,
+          runtimeMins,
+          runtimeHours: runtimeMins / 60,
+          year,
+          genres,
+          releaseDate: (r['Release Date'] || '').trim(),
+          directors: (r['Directors'] || '').trim(),
+        };
+      });
+
+      try {
+        localStorage.setItem(STORAGE_KEY, csvText);
+        localStorage.setItem(STORAGE_META_KEY, JSON.stringify({ fileName, loadedAt: new Date().toLocaleString('pt-BR') }));
+      } catch (e) {
+        // Ignore quota errors on huge files
+      }
+
+      document.getElementById('file-info').textContent = `${fileName} (${nfInt.format(allMovies.length)} filmes)`;
+      document.getElementById('empty-state').style.display = 'none';
+      document.getElementById('dashboard').style.display = 'block';
+
+      populateFilters();
+      applyFiltersAndRender();
+      renderAllCharts();
+    }
+
+    function populateFilters() {
+      const genreSet = new Set();
+      const yearSet = new Set();
+      allMovies.forEach(m => {
+        m.genres.forEach(g => genreSet.add(g));
+        if (m.year) yearSet.add(m.year);
+      });
+
+      const genreSel = document.getElementById('genre-filter');
+      genreSel.innerHTML = '<option value="__ALL__">Todos</option>';
+      [...genreSet].sort((a, b) => a.localeCompare(b, 'pt-BR')).forEach(g => {
+        const opt = document.createElement('option');
+        opt.value = g;
+        opt.textContent = g;
+        genreSel.appendChild(opt);
+      });
+
+      const yearSel = document.getElementById('year-filter');
+      yearSel.innerHTML = '<option value="__ALL__">Todos</option>';
+      [...yearSet].sort((a, b) => b - a).forEach(y => {
+        const opt = document.createElement('option');
+        opt.value = String(y);
+        opt.textContent = String(y);
+        yearSel.appendChild(opt);
+      });
+    }
+
+    function computeStats(list) {
+      const count = list.length;
+      const totalMins = list.reduce((acc, m) => acc + m.runtimeMins, 0);
+      const totalHours = totalMins / 60;
+
+      const rated = list.filter(m => m.imdbRating !== null);
+      const simpleAvg = rated.length
+        ? rated.reduce((acc, m) => acc + m.imdbRating, 0) / rated.length
+        : 0;
+
+      const ratedWithRuntime = rated.filter(m => m.runtimeMins > 0);
+      const sumWeights = ratedWithRuntime.reduce((acc, m) => acc + m.runtimeMins, 0);
+      const weightedAvg = sumWeights > 0
+        ? ratedWithRuntime.reduce((acc, m) => acc + m.imdbRating * m.runtimeMins, 0) / sumWeights
+        : simpleAvg;
+
+      return { count, totalHours, simpleAvg, weightedAvg };
+    }
+
+    function applyFiltersAndRender() {
+      const genreVal = document.getElementById('genre-filter').value;
+      const yearVal = document.getElementById('year-filter').value;
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+
+      filteredMovies = allMovies.filter(m => {
+        if (genreVal !== '__ALL__' && !m.genres.includes(genreVal)) return false;
+        if (yearVal !== '__ALL__' && String(m.year) !== yearVal) return false;
+        if (q) {
+          const hay = `${m.title} ${m.originalTitle} ${m.directors} ${m.const}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const stats = computeStats(filteredMovies);
+      document.getElementById('kpi-count').textContent = nfInt.format(stats.count);
+      document.getElementById('kpi-hours').textContent = nfDec2.format(stats.totalHours);
+      document.getElementById('kpi-avg').textContent = nfDec2.format(stats.simpleAvg);
+      document.getElementById('kpi-wavg').textContent = nfDec2.format(stats.weightedAvg);
+      document.getElementById('tfoot-hours').textContent = nfDec2.format(stats.totalHours);
+      document.getElementById('table-count-label').textContent = `Exibindo ${nfInt.format(stats.count)} de ${nfInt.format(allMovies.length)} filmes`;
+
+      renderTable();
+    }
+
+    function renderTable() {
+      const { key, dir } = sortState;
+      const mult = dir === 'asc' ? 1 : -1;
+
+      const sorted = [...filteredMovies].sort((a, b) => {
+        const va = a[key];
+        const vb = b[key];
+        if (va == null && vb == null) return 0;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
+        return String(va).localeCompare(String(vb), 'pt-BR') * mult;
+      });
+
+      const tbody = document.getElementById('movies-tbody');
+      const frag = document.createDocumentFragment();
+      for (const m of sorted) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="num">${m.position}</td>
+          <td><a href="${m.url}" target="_blank" rel="noopener">${m.const}</a></td>
+          <td>${escapeHtml(m.title)}</td>
+          <td>${escapeHtml(m.originalTitle)}</td>
+          <td class="num">${m.year ?? '—'}</td>
+          <td>${escapeHtml(formatDatePT(m.releaseDate))}</td>
+          <td class="num">${nfDec2.format(m.runtimeHours)}</td>
+          <td class="num">${m.imdbRating !== null ? nfDec2.format(m.imdbRating) : '—'}</td>
+          <td>${escapeHtml(m.directors)}</td>
+        `;
+        frag.appendChild(tr);
+      }
+      tbody.innerHTML = '';
+      tbody.appendChild(frag);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    // Table sorting
+    document.querySelectorAll('#movies-table thead th[data-sort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (sortState.key === key) {
+          sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          sortState.key = key;
+          sortState.dir = ['position', 'year', 'runtimeHours', 'imdbRating'].includes(key) ? 'desc' : 'asc';
+        }
+        document.querySelectorAll('#movies-table thead th .sort-indicator').forEach(el => el.textContent = '');
+        th.querySelector('.sort-indicator').textContent = sortState.dir === 'asc' ? '▲' : '▼';
+        renderTable();
+      });
+    });
+
+    document.getElementById('genre-filter').addEventListener('change', applyFiltersAndRender);
+    document.getElementById('year-filter').addEventListener('change', applyFiltersAndRender);
+    document.getElementById('search-input').addEventListener('input', applyFiltersAndRender);
+    document.getElementById('clear-filters').addEventListener('click', () => {
+      document.getElementById('genre-filter').value = '__ALL__';
+      document.getElementById('year-filter').value = '__ALL__';
+      document.getElementById('search-input').value = '';
+      applyFiltersAndRender();
+    });
+
+    // Charts
+    function destroyChart(id) {
+      if (charts[id]) {
+        charts[id].destroy();
+        delete charts[id];
+      }
+    }
+
+    function renderAllCharts() {
+      const globalStats = computeStats(allMovies);
+      document.getElementById('g-kpi-count').textContent = nfInt.format(globalStats.count);
+      document.getElementById('g-kpi-hours').textContent = nfDec2.format(globalStats.totalHours);
+      document.getElementById('g-kpi-avg').textContent = nfDec2.format(globalStats.simpleAvg);
+
+      renderGenresCharts();
+      renderReleaseYearChart();
+      renderInsertionChart();
+    }
+
+    function renderGenresCharts() {
+      // Explode genres in memory (replaces Python script!)
+      const map = new Map();
+      allMovies.forEach(m => {
+        m.genres.forEach(g => {
+          if (!map.has(g)) map.set(g, { genre: g, count: 0, hours: 0 });
+          const entry = map.get(g);
+          entry.count += 1;
+          entry.hours += m.runtimeHours;
+        });
+      });
+
+      const byCount = [...map.values()].sort((a, b) => b.count - a.count || b.hours - a.hours);
+      const byHours = [...map.values()].sort((a, b) => b.hours - a.hours);
+      const colors = getThemeColors();
+
+      // Adjust height dynamically based on number of genres
+      const barContainer = document.querySelector('.chart-box-tall');
+      barContainer.style.height = Math.max(460, byCount.length * 36) + 'px';
+
+      destroyChart('genresBar');
+      charts.genresBar = new Chart(document.getElementById('chart-genres-bar'), {
+        type: 'bar',
+        data: {
+          labels: byCount.map(d => d.genre),
+          datasets: [
+            {
+              label: 'Quantidade de Filmes',
+              data: byCount.map(d => d.count),
+              backgroundColor: colors.barDark,
+              borderRadius: 4,
+              barPercentage: 0.85,
+              categoryPercentage: 0.78,
+            },
+            {
+              label: 'Tempo (horas)',
+              data: byCount.map(d => Math.round(d.hours * 10) / 10),
+              backgroundColor: colors.barLight,
+              borderRadius: 4,
+              barPercentage: 0.85,
+              categoryPercentage: 0.78,
+            }
+          ]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { right: 44 } },
+          plugins: {
+            legend: { position: 'top', labels: { color: colors.text } },
+            datalabels: {
+              anchor: 'end',
+              align: 'right',
+              color: colors.text,
+              font: { size: 11, weight: '600' },
+              formatter: (v, ctx) => ctx.datasetIndex === 0 ? nfInt.format(v) : nfInt.format(Math.round(v))
+            },
+            tooltip: {
+              callbacks: {
+                label: ctx => ctx.datasetIndex === 0
+                  ? ` Filmes: ${nfInt.format(ctx.raw)}`
+                  : ` Tempo: ${nfDec2.format(ctx.raw)} h`
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              grid: { color: colors.grid },
+              ticks: { color: colors.muted }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: colors.text, font: { size: 12 } }
+            }
+          }
+        }
+      });
+
+      // Pie chart: Horas totais por gênero
+      const totalGenreHours = byHours.reduce((s, d) => s + d.hours, 0);
+      const piePalette = [
+        '#0b4a8b', '#1565c0', '#1e88e5', '#42a5f5', '#26a69a',
+        '#43a047', '#2e7d32', '#558b2f', '#546e7a', '#64b5f6',
+        '#81c784', '#4db6ac', '#7986cb', '#9575cd', '#4dd0e1',
+        '#ffb74d', '#ff8a65', '#a1887f', '#90a4ae', '#ba68c8'
+      ];
+
+      destroyChart('genresPie');
+      charts.genresPie = new Chart(document.getElementById('chart-genres-pie'), {
+        type: 'pie',
+        data: {
+          labels: byHours.map(d => d.genre),
+          datasets: [{
+            data: byHours.map(d => Number(d.hours.toFixed(2))),
+            backgroundColor: byHours.map((_, i) => piePalette[i % piePalette.length]),
+            borderWidth: 1,
+            borderColor: document.documentElement.getAttribute('data-theme') === 'dark' ? '#1e293b' : '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'right',
+              labels: { color: colors.text, boxWidth: 12, font: { size: 11 } }
+            },
+            datalabels: {
+              color: '#fff',
+              font: { size: 10, weight: '700' },
+              formatter: (val) => {
+                const pct = totalGenreHours ? (val / totalGenreHours) * 100 : 0;
+                return pct >= 5 ? `${pct.toFixed(1)}%` : '';
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const pct = totalGenreHours ? (ctx.raw / totalGenreHours) * 100 : 0;
+                  return ` ${ctx.label}: ${nfDec2.format(ctx.raw)} h (${pct.toFixed(2)}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderReleaseYearChart() {
+      const counts = new Map();
+      allMovies.forEach(m => {
+        if (!m.year) return;
+        counts.set(m.year, (counts.get(m.year) || 0) + 1);
+      });
+      const years = [...counts.keys()].sort((a, b) => a - b);
+      const values = years.map(y => counts.get(y));
+      const colors = getThemeColors();
+
+      destroyChart('releaseYear');
+      charts.releaseYear = new Chart(document.getElementById('chart-release-year'), {
+        type: 'line',
+        data: {
+          labels: years,
+          datasets: [{
+            label: 'Quantidade de filmes',
+            data: values,
+            borderColor: colors.barDark,
+            backgroundColor: colors.areaFill,
+            fill: true,
+            tension: 0.15,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            pointBackgroundColor: colors.barDark
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 24 } },
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              align: 'top',
+              offset: 4,
+              color: colors.text,
+              font: { size: 10, weight: '600' },
+              formatter: v => v > 0 ? v : ''
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: 'Ano', color: colors.text },
+              grid: { color: colors.grid },
+              ticks: { color: colors.muted }
+            },
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: 'Quantidade de filmes', color: colors.text },
+              grid: { color: colors.grid },
+              ticks: { color: colors.muted, precision: 0 }
+            }
+          }
+        }
+      });
+    }
+
+    function renderInsertionChart() {
+      const counts = new Map();
+      allMovies.forEach(m => {
+        if (!m.created) return;
+        const key = insertionMode === 'year' ? m.created.slice(0, 4) : m.created.slice(0, 7);
+        if (!key) return;
+        counts.set(key, (counts.get(key) || 0) + 1);
+      });
+
+      const labels = [...counts.keys()].sort();
+      const values = labels.map(k => counts.get(k));
+      const colors = getThemeColors();
+
+      document.getElementById('insertion-title').textContent =
+        insertionMode === 'year' ? 'Filmes inseridos na lista por ano' : 'Filmes inseridos na lista por mês';
+
+      destroyChart('insertion');
+      charts.insertion = new Chart(document.getElementById('chart-insertion'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Quantidade de filmes',
+            data: values,
+            backgroundColor: colors.barDark,
+            borderRadius: 6,
+            maxBarThickness: 120
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 24 } },
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end',
+              align: 'top',
+              color: colors.text,
+              font: { size: 12, weight: '700' },
+              formatter: v => nfInt.format(v)
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: insertionMode === 'year' ? 'Ano' : 'Ano-Mês', color: colors.text },
+              grid: { display: false },
+              ticks: { color: colors.text }
+            },
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: 'Quantidade de filmes', color: colors.text },
+              grid: { color: colors.grid },
+              ticks: { color: colors.muted, precision: 0 }
+            }
+          }
+        }
+      });
+    }
+
+    // File input & drag-and-drop
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => parseCSVText(e.target.result, file.name);
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    document.getElementById('csv-input').addEventListener('change', e => {
+      if (e.target.files && e.target.files[0]) {
+        handleFile(e.target.files[0]);
+        e.target.value = '';
+      }
+    });
+
+    let dragCounter = 0;
+    const overlay = document.getElementById('drop-overlay');
+    window.addEventListener('dragenter', e => {
+      e.preventDefault();
+      dragCounter++;
+      overlay.style.display = 'flex';
+    });
+    window.addEventListener('dragleave', e => {
+      e.preventDefault();
+      dragCounter--;
+      if (dragCounter <= 0) {
+        dragCounter = 0;
+        overlay.style.display = 'none';
+      }
+    });
+    window.addEventListener('dragover', e => e.preventDefault());
+    window.addEventListener('drop', e => {
+      e.preventDefault();
+      dragCounter = 0;
+      overlay.style.display = 'none';
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    // Auto-load filmes.csv when hosted (GitHub Pages / HTTP), fallback to localStorage
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (window.location.protocol.startsWith('http')) {
+        try {
+          const resp = await fetch('./filmes.csv?t=' + Date.now(), { cache: 'no-store' });
+          if (resp.ok) {
+            const text = await resp.text();
+            if (text && text.includes(',')) {
+              parseCSVText(text, 'filmes.csv');
+              return;
+            }
+          }
+        } catch (e) {
+          // Fallback to localStorage below
+        }
+      }
+      const savedCsv = localStorage.getItem(STORAGE_KEY);
+      if (savedCsv) {
+        let meta = { fileName: 'Último CSV salvo' };
+        try { meta = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || '{}') || meta; } catch {}
+        parseCSVText(savedCsv, meta.fileName || 'Último CSV salvo');
+      }
+    });
+  </script>
+</body>
+</html>

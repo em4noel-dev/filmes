@@ -364,6 +364,34 @@
       border: 1px solid var(--border);
       margin-right: 4px;
     }
+    .poster-thumb {
+      width: 34px;
+      height: 50px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      display: block;
+      transition: transform 0.15s ease;
+    }
+    .poster-thumb:hover {
+      transform: scale(2.6);
+      position: relative;
+      z-index: 50;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    }
+    .poster-placeholder {
+      width: 34px;
+      height: 50px;
+      border-radius: 4px;
+      background: var(--surface-alt);
+      border: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 0.65rem;
+    }
   </style>
 </head>
 <body>
@@ -451,6 +479,7 @@
             <thead>
               <tr>
                 <th class="num" data-sort="position">Posição<span class="sort-indicator">▼</span></th>
+                <th>Capa</th>
                 <th data-sort="const">Identificação<span class="sort-indicator"></span></th>
                 <th data-sort="title">Título<span class="sort-indicator"></span></th>
                 <th data-sort="originalTitle">Título original<span class="sort-indicator"></span></th>
@@ -464,7 +493,7 @@
             <tbody id="movies-tbody"></tbody>
             <tfoot>
               <tr>
-                <td colspan="6">Total</td>
+                <td colspan="7">Total</td>
                 <td class="num" id="tfoot-hours">0,00</td>
                 <td colspan="2"></td>
               </tr>
@@ -611,6 +640,7 @@
 
     let allMovies = [];
     let filteredMovies = [];
+    let postersMap = {};
     let sortState = { key: 'position', dir: 'desc' };
     let directorSortState = { key: 'count', dir: 'desc' };
     let directorChartMode = 'count'; // 'count' | 'hours' | 'rating'
@@ -830,8 +860,13 @@
       const frag = document.createDocumentFragment();
       for (const m of sorted) {
         const tr = document.createElement('tr');
+        const posterUrl = postersMap[m.const];
+        const posterCell = posterUrl
+          ? `<img class="poster-thumb" src="${escapeHtml(posterUrl)}" alt="${escapeHtml(m.title)}" loading="lazy" />`
+          : `<div class="poster-placeholder">—</div>`;
         tr.innerHTML = `
           <td class="num">${m.position}</td>
+          <td>${posterCell}</td>
           <td><a href="${m.url}" target="_blank" rel="noopener">${m.const}</a></td>
           <td>${escapeHtml(m.title)}</td>
           <td>${escapeHtml(m.originalTitle)}</td>
@@ -1457,6 +1492,14 @@
     // Auto-load filmes.csv when hosted (GitHub Pages / HTTP), fallback to localStorage
     window.addEventListener('DOMContentLoaded', async () => {
       if (window.location.protocol.startsWith('http')) {
+        try {
+          const pResp = await fetch('./posters.json?t=' + Date.now(), { cache: 'no-store' });
+          if (pResp.ok) {
+            postersMap = await pResp.json();
+          }
+        } catch (e) {
+          // posters.json opcional
+        }
         try {
           const resp = await fetch('./filmes.csv?t=' + Date.now(), { cache: 'no-store' });
           if (resp.ok) {

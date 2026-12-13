@@ -145,10 +145,11 @@
     /* Tabs */
     .tabs {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
       border-bottom: 2px solid var(--border);
       margin-bottom: 20px;
-      overflow-x: auto;
+      overflow: visible;
     }
     .tab-btn {
       background: transparent;
@@ -394,6 +395,7 @@
     <nav class="tabs">
       <button class="tab-btn active" data-tab="tab-filmes">Filmes</button>
       <button class="tab-btn" data-tab="tab-generos">Gêneros</button>
+      <button class="tab-btn" data-tab="tab-diretores">Diretores</button>
       <button class="tab-btn" data-tab="tab-ano">Ano de lançamento</button>
       <button class="tab-btn" data-tab="tab-insercao">Inserção na lista</button>
     </nav>
@@ -512,7 +514,67 @@
       </div>
     </section>
 
-    <!-- ABA 3: ANO DE LANÇAMENTO -->
+    <!-- ABA 3: DIRETORES -->
+    <section id="tab-diretores" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-value" id="d-kpi-total">0</div>
+          <div class="kpi-label">Diretores Únicos</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="d-kpi-top-count" style="font-size:1.35rem;">—</div>
+          <div class="kpi-label" id="d-kpi-top-count-sub">Mais Assistido (Filmes)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="d-kpi-top-hours" style="font-size:1.35rem;">—</div>
+          <div class="kpi-label" id="d-kpi-top-hours-sub">Mais Assistido (Horas)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="d-kpi-top-rating" style="font-size:1.35rem;">—</div>
+          <div class="kpi-label" id="d-kpi-top-rating-sub">Melhor Média IMDb (mín. 3 filmes)</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title" id="directors-chart-title">Top 20 Diretores — Quantidade de Filmes e Tempo (horas)</div>
+          <div class="segmented">
+            <button id="btn-dir-count" class="active">Por Filmes</button>
+            <button id="btn-dir-hours">Por Horas</button>
+            <button id="btn-dir-rating">Por Média IMDb (≥ 2)</button>
+          </div>
+        </div>
+        <div class="chart-box-tall" id="directors-chart-box" style="height: 620px;">
+          <canvas id="chart-directors-bar"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Estatísticas por Diretor</div>
+          <div class="filter-group">
+            <input type="text" id="director-search" placeholder="Filtrar diretor..." style="min-width: 220px;" />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="directors-table">
+            <thead>
+              <tr>
+                <th data-dsort="director">Diretor<span class="sort-indicator"></span></th>
+                <th class="num" data-dsort="count">Filmes<span class="sort-indicator">▼</span></th>
+                <th class="num" data-dsort="hours">Tempo (horas)<span class="sort-indicator"></span></th>
+                <th class="num" data-dsort="avgRating">Média IMDb<span class="sort-indicator"></span></th>
+                <th class="num" data-dsort="wAvgRating">Média Ponderada<span class="sort-indicator"></span></th>
+                <th data-dsort="bestMovie">Melhor Filme<span class="sort-indicator"></span></th>
+              </tr>
+            </thead>
+            <tbody id="directors-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: ANO DE LANÇAMENTO -->
     <section id="tab-ano" class="tab-panel">
       <div class="card">
         <div class="card-header">
@@ -550,6 +612,9 @@
     let allMovies = [];
     let filteredMovies = [];
     let sortState = { key: 'position', dir: 'desc' };
+    let directorSortState = { key: 'count', dir: 'desc' };
+    let directorChartMode = 'count'; // 'count' | 'hours' | 'rating'
+    let allDirectorsStats = [];
     let insertionMode = 'year'; // 'year' | 'month'
     const charts = {};
 
@@ -655,6 +720,7 @@
           genres,
           releaseDate: (r['Release Date'] || '').trim(),
           directors: (r['Directors'] || '').trim(),
+          directorsList: String(r['Directors'] || '').split(',').map(d => d.trim()).filter(Boolean),
         };
       });
 
@@ -828,9 +894,277 @@
       document.getElementById('g-kpi-avg').textContent = nfDec2.format(globalStats.simpleAvg);
 
       renderGenresCharts();
+      renderDirectorsSection();
       renderReleaseYearChart();
       renderInsertionChart();
     }
+
+    function computeDirectorsStats() {
+      const map = new Map();
+      allMovies.forEach(m => {
+        m.directorsList.forEach(d => {
+          if (!map.has(d)) {
+            map.set(d, {
+              director: d,
+              count: 0,
+              mins: 0,
+              ratingSum: 0,
+              ratedCount: 0,
+              wRatingSum: 0,
+              wMinsSum: 0,
+              bestMovieTitle: '',
+              bestMovieRating: -1
+            });
+          }
+          const e = map.get(d);
+          e.count += 1;
+          e.mins += m.runtimeMins;
+          if (m.imdbRating !== null) {
+            e.ratingSum += m.imdbRating;
+            e.ratedCount += 1;
+            if (m.runtimeMins > 0) {
+              e.wRatingSum += m.imdbRating * m.runtimeMins;
+              e.wMinsSum += m.runtimeMins;
+            }
+            if (m.imdbRating > e.bestMovieRating) {
+              e.bestMovieRating = m.imdbRating;
+              e.bestMovieTitle = m.title;
+            }
+          }
+        });
+      });
+
+      return [...map.values()].map(e => {
+        const avgRating = e.ratedCount ? e.ratingSum / e.ratedCount : 0;
+        const wAvgRating = e.wMinsSum ? e.wRatingSum / e.wMinsSum : avgRating;
+        return {
+          director: e.director,
+          count: e.count,
+          hours: e.mins / 60,
+          avgRating,
+          wAvgRating,
+          bestMovie: e.bestMovieRating >= 0 ? `${e.bestMovieTitle} (${nfDec2.format(e.bestMovieRating)})` : '—'
+        };
+      });
+    }
+
+    function renderDirectorsSection() {
+      allDirectorsStats = computeDirectorsStats();
+
+      document.getElementById('d-kpi-total').textContent = nfInt.format(allDirectorsStats.length);
+
+      const byCount = [...allDirectorsStats].sort((a, b) => b.count - a.count || b.hours - a.hours);
+      if (byCount.length) {
+        document.getElementById('d-kpi-top-count').textContent = byCount[0].director;
+        document.getElementById('d-kpi-top-count-sub').textContent = `Mais Assistido (${nfInt.format(byCount[0].count)} filmes)`;
+      }
+
+      const byHours = [...allDirectorsStats].sort((a, b) => b.hours - a.hours || b.count - a.count);
+      if (byHours.length) {
+        document.getElementById('d-kpi-top-hours').textContent = byHours[0].director;
+        document.getElementById('d-kpi-top-hours-sub').textContent = `Mais Tempo (${nfDec2.format(byHours[0].hours)} h)`;
+      }
+
+      const byRating3 = allDirectorsStats.filter(d => d.count >= 3).sort((a, b) => b.avgRating - a.avgRating || b.count - a.count);
+      if (byRating3.length) {
+        document.getElementById('d-kpi-top-rating').textContent = byRating3[0].director;
+        document.getElementById('d-kpi-top-rating-sub').textContent = `Melhor Média ≥3 filmes (${nfDec2.format(byRating3[0].avgRating)})`;
+      } else {
+        document.getElementById('d-kpi-top-rating').textContent = '—';
+        document.getElementById('d-kpi-top-rating-sub').textContent = 'Melhor Média IMDb (mín. 3 filmes)';
+      }
+
+      renderDirectorsChart();
+      renderDirectorsTable();
+    }
+
+    function renderDirectorsChart() {
+      const colors = getThemeColors();
+      let list = [];
+      let datasets = [];
+
+      if (directorChartMode === 'count') {
+        document.getElementById('directors-chart-title').textContent = 'Top 20 Diretores — Quantidade de Filmes e Tempo (horas)';
+        list = [...allDirectorsStats].sort((a, b) => b.count - a.count || b.hours - a.hours).slice(0, 20);
+        datasets = [
+          {
+            label: 'Quantidade de Filmes',
+            data: list.map(d => d.count),
+            backgroundColor: colors.barDark,
+            borderRadius: 4,
+            barPercentage: 0.85,
+            categoryPercentage: 0.78,
+          },
+          {
+            label: 'Tempo (horas)',
+            data: list.map(d => Math.round(d.hours * 10) / 10),
+            backgroundColor: colors.barLight,
+            borderRadius: 4,
+            barPercentage: 0.85,
+            categoryPercentage: 0.78,
+          }
+        ];
+      } else if (directorChartMode === 'hours') {
+        document.getElementById('directors-chart-title').textContent = 'Top 20 Diretores — Tempo Total Assistido (horas)';
+        list = [...allDirectorsStats].sort((a, b) => b.hours - a.hours || b.count - a.count).slice(0, 20);
+        datasets = [
+          {
+            label: 'Tempo (horas)',
+            data: list.map(d => Number(d.hours.toFixed(2))),
+            backgroundColor: colors.barLight,
+            borderRadius: 4,
+          }
+        ];
+      } else {
+        document.getElementById('directors-chart-title').textContent = 'Top 20 Diretores — Média IMDb (mínimo 2 filmes)';
+        list = allDirectorsStats.filter(d => d.count >= 2).sort((a, b) => b.avgRating - a.avgRating || b.count - a.count).slice(0, 20);
+        datasets = [
+          {
+            label: 'Média IMDb',
+            data: list.map(d => Number(d.avgRating.toFixed(2))),
+            backgroundColor: colors.barDark,
+            borderRadius: 4,
+          }
+        ];
+      }
+
+      const box = document.getElementById('directors-chart-box');
+      box.style.height = Math.max(420, list.length * 34) + 'px';
+
+      destroyChart('directorsBar');
+      charts.directorsBar = new Chart(document.getElementById('chart-directors-bar'), {
+        type: 'bar',
+        data: {
+          labels: list.map(d => d.director),
+          datasets
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { right: 50 } },
+          plugins: {
+            legend: { position: 'top', labels: { color: colors.text } },
+            datalabels: {
+              anchor: 'end',
+              align: 'right',
+              color: colors.text,
+              font: { size: 11, weight: '600' },
+              formatter: (v, ctx) => {
+                if (directorChartMode === 'rating') return nfDec2.format(v);
+                if (directorChartMode === 'hours') return nfDec2.format(v) + ' h';
+                return ctx.datasetIndex === 0 ? nfInt.format(v) : nfDec2.format(v) + ' h';
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const d = list[ctx.dataIndex];
+                  if (directorChartMode === 'rating') return ` Média IMDb: ${nfDec2.format(d.avgRating)} (${d.count} filmes)`;
+                  if (directorChartMode === 'hours') return ` Tempo: ${nfDec2.format(d.hours)} h (${d.count} filmes)`;
+                  return ctx.datasetIndex === 0
+                    ? ` Filmes: ${nfInt.format(d.count)}`
+                    : ` Tempo: ${nfDec2.format(d.hours)} h`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              max: directorChartMode === 'rating' ? 10 : undefined,
+              grid: { color: colors.grid },
+              ticks: { color: colors.muted }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: colors.text, font: { size: 12 } }
+            }
+          }
+        }
+      });
+    }
+
+    function renderDirectorsTable() {
+      const q = (document.getElementById('director-search').value || '').trim().toLowerCase();
+      const { key, dir } = directorSortState;
+      const mult = dir === 'asc' ? 1 : -1;
+
+      const filtered = q
+        ? allDirectorsStats.filter(d => d.director.toLowerCase().includes(q))
+        : allDirectorsStats;
+
+      const sorted = [...filtered].sort((a, b) => {
+        const va = a[key];
+        const vb = b[key];
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
+        return String(va).localeCompare(String(vb), 'pt-BR') * mult;
+      });
+
+      const tbody = document.getElementById('directors-tbody');
+      const frag = document.createDocumentFragment();
+      for (const d of sorted) {
+        const tr = document.createElement('tr');
+        tr.style.cursor = 'pointer';
+        tr.title = 'Clique para ver os filmes deste diretor na aba Filmes';
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(d.director)}</strong></td>
+          <td class="num">${nfInt.format(d.count)}</td>
+          <td class="num">${nfDec2.format(d.hours)}</td>
+          <td class="num">${nfDec2.format(d.avgRating)}</td>
+          <td class="num">${nfDec2.format(d.wAvgRating)}</td>
+          <td>${escapeHtml(d.bestMovie)}</td>
+        `;
+        tr.addEventListener('click', () => {
+          document.getElementById('genre-filter').value = '__ALL__';
+          document.getElementById('year-filter').value = '__ALL__';
+          document.getElementById('search-input').value = d.director;
+          applyFiltersAndRender();
+          document.querySelector('.tab-btn[data-tab="tab-filmes"]').click();
+        });
+        frag.appendChild(tr);
+      }
+      tbody.innerHTML = '';
+      tbody.appendChild(frag);
+    }
+
+    // Directors controls
+    document.getElementById('btn-dir-count').addEventListener('click', () => {
+      directorChartMode = 'count';
+      document.getElementById('btn-dir-count').classList.add('active');
+      document.getElementById('btn-dir-hours').classList.remove('active');
+      document.getElementById('btn-dir-rating').classList.remove('active');
+      renderDirectorsChart();
+    });
+    document.getElementById('btn-dir-hours').addEventListener('click', () => {
+      directorChartMode = 'hours';
+      document.getElementById('btn-dir-hours').classList.add('active');
+      document.getElementById('btn-dir-count').classList.remove('active');
+      document.getElementById('btn-dir-rating').classList.remove('active');
+      renderDirectorsChart();
+    });
+    document.getElementById('btn-dir-rating').addEventListener('click', () => {
+      directorChartMode = 'rating';
+      document.getElementById('btn-dir-rating').classList.add('active');
+      document.getElementById('btn-dir-count').classList.remove('active');
+      document.getElementById('btn-dir-hours').classList.remove('active');
+      renderDirectorsChart();
+    });
+    document.getElementById('director-search').addEventListener('input', renderDirectorsTable);
+    document.querySelectorAll('#directors-table thead th[data-dsort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.dsort;
+        if (directorSortState.key === key) {
+          directorSortState.dir = directorSortState.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          directorSortState.key = key;
+          directorSortState.dir = ['count', 'hours', 'avgRating', 'wAvgRating'].includes(key) ? 'desc' : 'asc';
+        }
+        document.querySelectorAll('#directors-table thead th .sort-indicator').forEach(el => el.textContent = '');
+        th.querySelector('.sort-indicator').textContent = directorSortState.dir === 'asc' ? '▲' : '▼';
+        renderDirectorsTable();
+      });
+    });
 
     function renderGenresCharts() {
       // Explode genres in memory (replaces Python script!)

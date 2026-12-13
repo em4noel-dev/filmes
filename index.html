@@ -365,24 +365,23 @@
       margin-right: 4px;
     }
     .poster-thumb {
-      width: 34px;
-      height: 50px;
+      width: 36px;
+      height: 54px;
       object-fit: cover;
       border-radius: 4px;
       background: var(--surface-alt);
       border: 1px solid var(--border);
       display: block;
-      transition: transform 0.15s ease;
+      cursor: zoom-in;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
     .poster-thumb:hover {
-      transform: scale(2.6);
-      position: relative;
-      z-index: 50;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+      transform: scale(1.08);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.28);
     }
     .poster-placeholder {
-      width: 34px;
-      height: 50px;
+      width: 36px;
+      height: 54px;
       border-radius: 4px;
       background: var(--surface-alt);
       border: 1px dashed var(--border);
@@ -392,10 +391,129 @@
       color: var(--text-muted);
       font-size: 0.65rem;
     }
+    /* Poster Lightbox Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 780px;
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+      display: grid;
+      grid-template-columns: minmax(220px, 320px) 1fr;
+      position: relative;
+    }
+    @media (max-width: 680px) {
+      .modal-card { grid-template-columns: 1fr; max-width: 400px; }
+    }
+    .modal-poster-wrap {
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 320px;
+    }
+    .modal-poster-wrap img {
+      width: 100%;
+      height: 100%;
+      max-height: 82vh;
+      object-fit: contain;
+      display: block;
+    }
+    .modal-info {
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-close {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 1.25rem;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+    }
+    .modal-close:hover { border-color: var(--primary); color: var(--primary); }
+    .modal-title { font-size: 1.35rem; font-weight: 700; padding-right: 32px; line-height: 1.25; }
+    .modal-orig { font-size: 0.9rem; color: var(--text-muted); margin-top: -6px; }
+    .modal-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      font-size: 0.86rem;
+    }
+    .modal-badge {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    .modal-badge.rating {
+      background: #f5c518;
+      color: #000;
+      border-color: #f5c518;
+    }
+    .modal-details-list {
+      display: grid;
+      gap: 8px;
+      font-size: 0.88rem;
+      margin-top: 4px;
+    }
+    .modal-details-list div strong { color: var(--text-muted); font-weight: 600; }
+    .modal-actions { margin-top: auto; padding-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .modal-actions a { text-decoration: none; }
+    .genres-cell { white-space: normal; min-width: 190px; max-width: 280px; line-height: 1.6; }
   </style>
 </head>
 <body>
   <div id="drop-overlay">Solte o arquivo CSV do IMDb aqui</div>
+
+  <div id="poster-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <button class="modal-close" id="modal-close" title="Fechar (Esc)">&times;</button>
+      <div class="modal-poster-wrap">
+        <img id="modal-img" src="" alt="" />
+      </div>
+      <div class="modal-info">
+        <div class="modal-title" id="modal-title"></div>
+        <div class="modal-orig" id="modal-orig"></div>
+        <div class="modal-meta" id="modal-meta"></div>
+        <div id="modal-genres"></div>
+        <div class="modal-details-list" id="modal-details"></div>
+        <div class="modal-actions">
+          <a id="modal-imdb-link" class="btn btn-primary" href="#" target="_blank" rel="noopener">Abrir no IMDb</a>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <header>
     <div class="brand">
@@ -483,19 +601,25 @@
                 <th data-sort="const">Identificação<span class="sort-indicator"></span></th>
                 <th data-sort="title">Título<span class="sort-indicator"></span></th>
                 <th data-sort="originalTitle">Título original<span class="sort-indicator"></span></th>
+                <th data-sort="genresText">Gêneros<span class="sort-indicator"></span></th>
                 <th class="num" data-sort="year">Ano<span class="sort-indicator"></span></th>
                 <th data-sort="releaseDate">Data de lançamento<span class="sort-indicator"></span></th>
-                <th class="num" data-sort="runtimeHours">Runtime (hours)<span class="sort-indicator"></span></th>
+                <th data-sort="created">Inserido na lista<span class="sort-indicator"></span></th>
+                <th class="num" data-sort="runtimeMins">Duração (min)<span class="sort-indicator"></span></th>
+                <th class="num" data-sort="runtimeHours">Duração (h)<span class="sort-indicator"></span></th>
                 <th class="num" data-sort="imdbRating">IMDb Rating<span class="sort-indicator"></span></th>
+                <th class="num" data-sort="numVotes">Votos IMDb<span class="sort-indicator"></span></th>
+                <th data-sort="titleType">Tipo<span class="sort-indicator"></span></th>
                 <th data-sort="directors">Diretores<span class="sort-indicator"></span></th>
               </tr>
             </thead>
             <tbody id="movies-tbody"></tbody>
             <tfoot>
               <tr>
-                <td colspan="7">Total</td>
+                <td colspan="9">Total</td>
+                <td class="num" id="tfoot-mins">0</td>
                 <td class="num" id="tfoot-hours">0,00</td>
-                <td colspan="2"></td>
+                <td colspan="4"></td>
               </tr>
             </tfoot>
           </table>
@@ -652,12 +776,22 @@
     const nfDec2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const dfLong = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+    const dfShort = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+
     function formatDatePT(iso) {
       if (!iso) return '—';
       const parts = iso.split('-');
       if (parts.length !== 3) return iso;
       const d = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
       return isNaN(d.getTime()) ? iso : dfLong.format(d);
+    }
+
+    function formatDateShortPT(iso) {
+      if (!iso) return '—';
+      const parts = iso.split('-');
+      if (parts.length !== 3) return iso;
+      const d = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
+      return isNaN(d.getTime()) ? iso : dfShort.format(d);
     }
 
     function getThemeColors() {
@@ -731,6 +865,7 @@
         const imdbRating = parseFloat(String(r['IMDb Rating'] || '').replace(',', '.'));
         const year = parseInt(r['Year'], 10) || null;
         const position = parseInt(r['Position'], 10) || 0;
+        const numVotes = parseInt(String(r['Num Votes'] || '').replace(/[^\d]/g, ''), 10);
         const genres = String(r['Genres'] || '')
           .split(',')
           .map(g => g.trim())
@@ -743,11 +878,14 @@
           title: (r['Title'] || '').trim(),
           originalTitle: (r['Original Title'] || r['Title'] || '').trim(),
           url: (r['URL'] || '').trim() || (r['Const'] ? `https://www.imdb.com/title/${r['Const'].trim()}/` : '#'),
+          titleType: (r['Title Type'] || '').trim() || '—',
           imdbRating: isNaN(imdbRating) ? null : imdbRating,
+          numVotes: isNaN(numVotes) ? null : numVotes,
           runtimeMins,
           runtimeHours: runtimeMins / 60,
           year,
           genres,
+          genresText: genres.join(', '),
           releaseDate: (r['Release Date'] || '').trim(),
           directors: (r['Directors'] || '').trim(),
           directorsList: String(r['Directors'] || '').split(',').map(d => d.trim()).filter(Boolean),
@@ -813,7 +951,7 @@
         ? ratedWithRuntime.reduce((acc, m) => acc + m.imdbRating * m.runtimeMins, 0) / sumWeights
         : simpleAvg;
 
-      return { count, totalHours, simpleAvg, weightedAvg };
+      return { count, totalMins, totalHours, simpleAvg, weightedAvg };
     }
 
     function applyFiltersAndRender() {
@@ -836,6 +974,7 @@
       document.getElementById('kpi-hours').textContent = nfDec2.format(stats.totalHours);
       document.getElementById('kpi-avg').textContent = nfDec2.format(stats.simpleAvg);
       document.getElementById('kpi-wavg').textContent = nfDec2.format(stats.weightedAvg);
+      document.getElementById('tfoot-mins').textContent = nfInt.format(stats.totalMins);
       document.getElementById('tfoot-hours').textContent = nfDec2.format(stats.totalHours);
       document.getElementById('table-count-label').textContent = `Exibindo ${nfInt.format(stats.count)} de ${nfInt.format(allMovies.length)} filmes`;
 
@@ -862,20 +1001,32 @@
         const tr = document.createElement('tr');
         const posterUrl = postersMap[m.const];
         const posterCell = posterUrl
-          ? `<img class="poster-thumb" src="${escapeHtml(posterUrl)}" alt="${escapeHtml(m.title)}" loading="lazy" />`
+          ? `<img class="poster-thumb" src="${escapeHtml(posterUrl)}" alt="${escapeHtml(m.title)}" title="Clique para ampliar a capa" loading="lazy" />`
           : `<div class="poster-placeholder">—</div>`;
+        const genresHtml = m.genres.length
+          ? m.genres.map(g => `<span class="genre-pill">${escapeHtml(g)}</span>`).join('')
+          : '—';
         tr.innerHTML = `
           <td class="num">${m.position}</td>
           <td>${posterCell}</td>
           <td><a href="${m.url}" target="_blank" rel="noopener">${m.const}</a></td>
           <td>${escapeHtml(m.title)}</td>
           <td>${escapeHtml(m.originalTitle)}</td>
+          <td class="genres-cell">${genresHtml}</td>
           <td class="num">${m.year ?? '—'}</td>
-          <td>${escapeHtml(formatDatePT(m.releaseDate))}</td>
+          <td>${escapeHtml(formatDateShortPT(m.releaseDate))}</td>
+          <td>${escapeHtml(formatDateShortPT(m.created))}</td>
+          <td class="num">${nfInt.format(m.runtimeMins)}</td>
           <td class="num">${nfDec2.format(m.runtimeHours)}</td>
           <td class="num">${m.imdbRating !== null ? nfDec2.format(m.imdbRating) : '—'}</td>
+          <td class="num">${m.numVotes !== null ? nfInt.format(m.numVotes) : '—'}</td>
+          <td>${escapeHtml(m.titleType)}</td>
           <td>${escapeHtml(m.directors)}</td>
         `;
+        const thumb = tr.querySelector('.poster-thumb');
+        if (thumb) {
+          thumb.addEventListener('click', () => openPosterModal(m, posterUrl));
+        }
         frag.appendChild(tr);
       }
       tbody.innerHTML = '';
@@ -888,6 +1039,57 @@
       }[s]));
     }
 
+    // Poster Lightbox Modal
+    const posterModal = document.getElementById('poster-modal');
+    const modalImg = document.getElementById('modal-img');
+    function openPosterModal(movie, thumbUrl) {
+      const highResUrl = thumbUrl.replace('/w200/', '/w780/');
+      modalImg.onerror = () => {
+        modalImg.onerror = null;
+        modalImg.src = thumbUrl;
+      };
+      modalImg.src = highResUrl;
+      modalImg.alt = movie.title;
+
+      document.getElementById('modal-title').textContent = movie.title;
+      const origEl = document.getElementById('modal-orig');
+      origEl.textContent = movie.originalTitle && movie.originalTitle !== movie.title ? movie.originalTitle : '';
+
+      const metaParts = [];
+      if (movie.imdbRating !== null) metaParts.push(`<span class="modal-badge rating">★ ${nfDec2.format(movie.imdbRating)}</span>`);
+      if (movie.year) metaParts.push(`<span class="modal-badge">${movie.year}</span>`);
+      if (movie.runtimeMins) metaParts.push(`<span class="modal-badge">${nfInt.format(movie.runtimeMins)} min (${nfDec2.format(movie.runtimeHours)} h)</span>`);
+      if (movie.titleType && movie.titleType !== '—') metaParts.push(`<span class="modal-badge">${escapeHtml(movie.titleType)}</span>`);
+      document.getElementById('modal-meta').innerHTML = metaParts.join('');
+
+      document.getElementById('modal-genres').innerHTML = movie.genres.length
+        ? movie.genres.map(g => `<span class="genre-pill">${escapeHtml(g)}</span>`).join('')
+        : '';
+
+      const details = [];
+      if (movie.directors) details.push(`<div><strong>Direção:</strong> ${escapeHtml(movie.directors)}</div>`);
+      if (movie.releaseDate) details.push(`<div><strong>Lançamento:</strong> ${escapeHtml(formatDatePT(movie.releaseDate))}</div>`);
+      if (movie.created) details.push(`<div><strong>Inserido na lista:</strong> ${escapeHtml(formatDateShortPT(movie.created))}</div>`);
+      if (movie.numVotes !== null) details.push(`<div><strong>Votos no IMDb:</strong> ${nfInt.format(movie.numVotes)}</div>`);
+      details.push(`<div><strong>Posição na lista:</strong> #${movie.position} (${escapeHtml(movie.const)})</div>`);
+      document.getElementById('modal-details').innerHTML = details.join('');
+
+      document.getElementById('modal-imdb-link').href = movie.url;
+      posterModal.classList.add('open');
+    }
+
+    function closePosterModal() {
+      posterModal.classList.remove('open');
+      modalImg.src = '';
+    }
+    document.getElementById('modal-close').addEventListener('click', closePosterModal);
+    posterModal.addEventListener('click', e => {
+      if (e.target === posterModal) closePosterModal();
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && posterModal.classList.contains('open')) closePosterModal();
+    });
+
     // Table sorting
     document.querySelectorAll('#movies-table thead th[data-sort]').forEach(th => {
       th.addEventListener('click', () => {
@@ -896,7 +1098,7 @@
           sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
         } else {
           sortState.key = key;
-          sortState.dir = ['position', 'year', 'runtimeHours', 'imdbRating'].includes(key) ? 'desc' : 'asc';
+          sortState.dir = ['position', 'year', 'runtimeMins', 'runtimeHours', 'imdbRating', 'numVotes', 'created', 'releaseDate'].includes(key) ? 'desc' : 'asc';
         }
         document.querySelectorAll('#movies-table thead th .sort-indicator').forEach(el => el.textContent = '');
         th.querySelector('.sort-indicator').textContent = sortState.dir === 'asc' ? '▲' : '▼';
